@@ -1,303 +1,326 @@
-import React, { useState, useEffect } from 'react';
-import { CheckCircle2, Circle, Mail, AlertTriangle, MoveRight, Settings, Smartphone, Info, ArrowDown, HelpCircle, ShieldAlert } from 'lucide-react';
-
-const renderHighlightedText = (text) => {
-  if (typeof text !== 'string') return text;
-  
-  const parts = text.split(/(今までのメールBOX|過去メール（参照用）|新しいメールBOX|古いPOPメールアカウント設定)/);
-  return (
-    <>
-      {parts.map((part, index) => {
-        if (part === '今までのメールBOX') {
-          return (
-            <span key={index} className="inline-flex items-center font-bold text-slate-700 bg-slate-200 px-1.5 py-0.5 rounded-md border border-slate-300 mx-1 shadow-sm align-middle">
-              今までのメールBOX <span className="text-xs font-normal ml-1">(残ったデータ)</span>
-            </span>
-          );
-        } else if (part === '過去メール（参照用）') {
-          return (
-            <span key={index} className="inline-flex items-center font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-md border border-amber-300 mx-1 shadow-sm align-middle">
-              過去メール（参照用）
-            </span>
-          );
-        } else if (part === '新しいメールBOX') {
-          return (
-            <span key={index} className="inline-flex items-center font-bold text-blue-800 bg-blue-100 px-1.5 py-0.5 rounded-md border border-blue-300 mx-1 shadow-sm align-middle">
-              新しいメールBOX <span className="text-xs font-normal ml-1">(M365)</span>
-            </span>
-          );
-        } else if (part === '古いPOPメールアカウント設定') {
-          return (
-            <span key={index} className="inline-flex items-center font-bold text-red-800 bg-red-100 px-1.5 py-0.5 rounded-md border border-red-300 mx-1 shadow-sm align-middle">
-              古いPOPメールアカウント設定
-            </span>
-          );
-        }
-        return <span key={index}>{part}</span>;
-      })}
-    </>
-  );
-};
-
-const phases = [
-  { id: 1, title: '【フェーズ1】旧設定の削除と新アカウント追加', description: '同じアドレスを登録するため、先に古い設定を削除してから新しいアカウントを追加します。' },
-  { id: 2, title: '【フェーズ2】新環境での送受信確認', description: '切替直後に行う、送受信の確認作業です。' },
-  { id: 3, title: '【フェーズ3】過去メール環境の整理と移行', description: '残った古いデータファイルの名称変更と、必要な過去メールの移動を行います。' },
-  { id: 4, title: '【フェーズ4】スマートフォン設定（任意）', description: '社用スマホでの利用を希望する方向けの設定です。' },
-];
-
-const initialTasks = [
-  { id: 't1_1', phase: 1, text: 'メールアドレスの競合を防ぐため、先に「古いPOPメールアカウント設定」を削除する（※データは消えませんのでご安心ください）', guideLink: { id: 'guide-1', text: '手順1. 古いPOPアカウント設定の削除 を参照' } },
-  { id: 't1_2', phase: 1, text: '現在利用しているOutlookに、ご自身のM365のアカウントを追加する', guideLink: { id: 'guide-2', text: '手順2. アカウントの追加 を参照' } },
-  { id: 't1_3', phase: 1, text: 'Outlook画面左側に「新しいメールBOX」と「今までのメールBOX（残ったデータ）」の2つが並んで表示されることを確認する' },
-  { id: 't1_4', phase: 1, text: '（該当者のみ）自身の「新しいメールBOX」の下に、利用権限のある「共有メールボックス」が自動的に表示されることを確認する' },
-  { id: 't2_1', phase: 2, text: '新規メールの作成や返信は、必ず「新しいメールBOX」のアカウントを選択して行う' },
-  { id: 't2_2', phase: 2, text: '自分のメールアドレス宛にテストメールを送り、「新しいメールBOX」で正しく受信できるかチェックする' },
-  { id: 't3_1', phase: 3, text: '「今までのメールBOX」の名称を「過去メール（参照用）」に変更する', guideLink: { id: 'guide-3', text: '手順3. 古いデータファイルの名称変更 を参照' } },
-  { id: 't3_2', phase: 3, text: '「過去メール（参照用）」のメールBOXをドラッグして、左側のフォルダ一覧の一番下に移動させる', guideLink: { id: 'guide-4', text: '手順4. フォルダの並び替え を参照' } },
-  { id: 't3_3', phase: 3, text: '「過去メール（参照用）」から「新しいメールBOX」へ、最新のメールや必要な過去メールをドラッグ＆ドロップで移動（またはコピー）する', guideLink: { id: 'guide-5', text: '手順5. 過去メールの移行（ドラッグ＆ドロップ） を参照' } },
-  { id: 't4_1', phase: 4, text: '（任意）社用スマートフォン（iPhone）でメールを利用したい方は、Outlookアプリをインストールして設定する', guideLink: { id: 'guide-6', text: '手順6. 社用スマートフォン（iPhone）での設定手順 を参照' } },
-];
-
-export default function App() {
-  const [completedTasks, setCompletedTasks] = useState(() => {
-    const saved = localStorage.getItem('migrationTasksV7');
-    return saved ? JSON.parse(saved) : [];
-  });
-
-  useEffect(() => {
-    localStorage.setItem('migrationTasksV7', JSON.stringify(completedTasks));
-  }, [completedTasks]);
-
-  const toggleTask = (taskId) => {
-    setCompletedTasks(prev => 
-      prev.includes(taskId) 
-        ? prev.filter(id => id !== taskId)
-        : [...prev, taskId]
-    );
-  };
-
-  const clearProgress = () => {
-    if (window.confirm('進捗をリセットしますか？')) setCompletedTasks([]);
-  };
-
-  const completedCount = initialTasks.filter(t => completedTasks.includes(t.id)).length;
-  const progressPercent = initialTasks.length === 0 ? 0 : Math.round((completedCount / initialTasks.length) * 100);
-
-  return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans pb-12">
-      {/* ヘッダー */}
-      <header className="bg-blue-700 text-white p-6 shadow-md">
-        <div className="max-w-3xl mx-auto flex items-center gap-3">
-          <Mail className="w-8 h-8" />
-          <div>
-            <h1 className="text-2xl font-bold">新メールへの移行ガイド</h1>
-            <p className="text-blue-100 text-sm mt-1">新メールサーバーへの移行に伴うOutlook設定変更手順</p>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-3xl mx-auto p-4 mt-6">
-        {/* 解説パネル */}
-        <div className="bg-blue-50 rounded-xl shadow-sm border border-blue-100 p-6 mb-6">
-          <div className="flex items-start gap-4">
-            <Info className="w-6 h-6 text-blue-600 flex-shrink-0 mt-1" />
-            <div className="text-sm text-slate-700 leading-relaxed space-y-4">
-              <div>
-                <p className="font-bold text-blue-900 text-base mb-1">【背景】メールサーバーが新しくなります</p>
-                <p>セキュリティ強化と利便性向上のため、当社のメールサーバーを現在のシステムから <strong>「Microsoft 365 (Exchange Online)」へ移行</strong> します。メールサーバーは新しくなりますが、<strong>メールアドレス自体はそのまま</strong> です。</p>
-              </div>
-              <div className="bg-white/60 p-4 rounded-lg border border-blue-100">
-                <p className="font-bold text-blue-900 text-base mb-1">今回の移行作業のポイント</p>
-                <ul className="list-disc list-outside ml-4 space-y-1.5">
-                  <li>今までお使いの <strong>Outlookアプリはそのまま継続して利用</strong> します。</li>
-                  <li>同じメールアドレスで新しい環境を追加するため、<strong>先に「古いPOPメールアカウント設定」を削除</strong>します（過去のメールデータは残ります）。</li>
-                  <li>その後、Outlookにご自身のM365のアカウントを追加設定します。</li>
-                  <li>すると、Outlookの画面左側に <strong>「新しいメールBOX」と「今までのメールBOX（残ったデータ）」が2つ並んで表示される</strong> 状態になります。</li>
-                </ul>
-                <div className="mt-3 text-xs text-slate-500 bg-white p-2 rounded border border-slate-100">
-                  <span className="font-semibold">【イメージ】</span><br/>
-                  ▼ taro.yamada@example.com （<span className="text-blue-800 font-bold">新しいメールBOX</span>・今後の送受信用）<br/>
-                  ▼ taro.yamada@example.com （<span className="text-slate-700 font-bold">今までのメールBOX</span>・過去メール用）
-                </div>
-              </div>
-              <p className="text-blue-800 font-medium">手順に沿って設定を行い、「今までのメールBOX」から「新しいメールBOX」へ、徐々に環境を移行していきましょう！</p>
-            </div>
-          </div>
-        </div>
-
-        {/* 進捗バー */}
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-8">
-          <div className="flex justify-between items-end mb-2">
-            <span className="text-sm font-semibold text-slate-500 uppercase tracking-wider">進捗状況</span>
-            <span className="text-2xl font-bold text-blue-600">{progressPercent}%</span>
-          </div>
-          <div className="w-full bg-slate-100 rounded-full h-3 mb-2 overflow-hidden">
-            <div className="h-3 bg-blue-500 rounded-full transition-all duration-500" style={{ width: `${progressPercent}%` }}></div>
-          </div>
-          <p className="text-sm text-slate-500 text-right">{completedCount} / {initialTasks.length} タスク完了</p>
-        </div>
-
-        {/* タスク一覧 */}
-        <div className="space-y-8">
-          {phases.map(phase => {
-            const phaseTasks = initialTasks.filter(t => t.phase === phase.id);
-            if (phaseTasks.length === 0) return null;
-            return (
-              <section key={phase.id} className="relative">
-                <h2 className="text-xl font-bold text-slate-800 mb-4">{phase.title}</h2>
-                <p className="text-sm text-slate-500 mb-4 pl-1">{phase.description}</p>
-                <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                  {phaseTasks.map((task) => {
-                    const isCompleted = completedTasks.includes(task.id);
-                    return (
-                      <div key={task.id} onClick={() => toggleTask(task.id)} className={`flex items-start gap-4 p-4 cursor-pointer transition-colors border-b border-slate-100 last:border-0 hover:bg-slate-50 ${isCompleted ? 'bg-slate-50' : ''}`}>
-                        <button className="mt-0.5 flex-shrink-0 focus:outline-none">
-                          {isCompleted ? <CheckCircle2 className="w-6 h-6 text-green-500" /> : <Circle className="w-6 h-6 text-slate-300" />}
-                        </button>
-                        <div className="flex-1">
-                          <div className={`text-base leading-relaxed ${isCompleted ? 'text-slate-400 line-through' : 'text-slate-700'}`}>{renderHighlightedText(task.text)}</div>
-                          {task.guideLink && (
-                            <a href={`#${task.guideLink.id}`} className="inline-flex items-center gap-1 mt-2 text-sm text-blue-600 hover:text-blue-800 hover:underline font-medium" onClick={(e) => { e.stopPropagation(); document.getElementById(task.guideLink.id)?.scrollIntoView({ behavior: 'smooth' }); }}>{task.guideLink.text}</a>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          })}
-
-          <div className="bg-indigo-50 border border-indigo-100 p-6 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-4 mt-8">
-            <div className="flex items-start gap-3">
-              <Info className="w-10 h-10 text-indigo-600 flex-shrink-0" />
-              <div>
-                <h3 className="font-bold text-indigo-900 text-lg">作業が完了したら</h3>
-                <p className="text-sm text-indigo-700 leading-relaxed">移行作業がすべて終了したら、トラブルを防ぐために「移行後のよくある質問・ポイント」を必ず一度ご確認ください。</p>
-              </div>
-            </div>
-            <a 
-              href="#faq-section" 
-              className="whitespace-nowrap bg-indigo-600 text-white px-6 py-3 rounded-lg font-bold hover:bg-indigo-700 transition-colors shadow-sm"
-              onClick={(e) => { e.preventDefault(); document.getElementById('faq-section')?.scrollIntoView({ behavior: 'smooth' }); }}
-            >
-              FAQを確認する
-            </a>
-          </div>
-        </div>
-
-        {/* 手順ガイド詳細 */}
-        <div className="mt-12 space-y-6">
-          <h2 className="text-xl font-bold text-slate-800 mb-4 border-b pb-2">操作手順ガイド</h2>
-          <div className="space-y-6">
-            
-            <div id="guide-1" className="bg-white rounded-lg p-5 border border-slate-200 shadow-sm scroll-mt-6">
-              <div className="flex items-center gap-2 font-bold text-slate-800 mb-3"><Settings className="w-5 h-5 text-slate-600" /><h3 className="text-base">手順1. 古いPOPアカウント設定の削除</h3></div>
-              <div className="bg-slate-50 border border-slate-200 text-slate-700 p-3 rounded mb-4 text-xs sm:text-sm">
-                <p className="font-bold text-slate-800 mb-1">【この作業が必要な理由と注意点】</p>
-                <p>同じメールアドレスで新しいアカウント（M365）を追加しようとするとエラーになるため、先に古い設定を削除します。<br/>
-                <span className="font-bold text-red-600">※重要：この操作は「アカウント設定」を削除するだけであり、今まで受信したメールのデータファイルは消えませんのでご安心ください。</span></p>
-              </div>
-              <ol className="list-decimal list-outside space-y-3 ml-5">
-                <li className="leading-relaxed">画面左上の <strong>「ファイル」</strong> ＞ <strong>「アカウント設定」</strong> ＞ <strong>「アカウント設定(A)...」</strong> をクリックします。</li>
-                <li className="leading-relaxed">「メール」タブで、古い方（種類がPOP/SMTPと記載されている方）のアカウントを選択し、「削除」をクリックします。</li>
-                <li className="leading-relaxed">警告が出た場合は「はい」を選択して削除を完了させます。</li>
-              </ol>
-            </div>
-
-            <div id="guide-2" className="bg-white rounded-lg p-5 border border-slate-200 shadow-sm scroll-mt-6">
-              <div className="flex items-center gap-2 font-bold text-slate-800 mb-3"><Mail className="w-5 h-5 text-blue-600" /><h3 className="text-base">手順2. アカウントの追加</h3></div>
-              <ol className="list-decimal list-outside space-y-3 ml-5">
-                <li className="leading-relaxed">Outlook画面左上の <strong>「ファイル」</strong> をクリックし、<strong>「アカウントの追加」</strong> を選択します。</li>
-                <li className="leading-relaxed">「アカウントを検索しています」と表示された後、自動的にご自身のメールアドレスが提案された場合は、そのまま <strong>「接続」</strong> をクリックします。<br/>
-                <span className="text-slate-600 bg-slate-100 px-2 py-1 rounded text-sm mt-1 inline-block">※自動的に提案されない場合は、ご自身のメールアドレスを手動で正確に入力してから「接続」をクリックしてください。</span></li>
-                <li className="leading-relaxed">パスワード入力画面が表示された場合は入力し、サインインを完了させます。</li>
-                <li className="leading-relaxed">設定完了後、<strong>必ず一度Outlookを閉じてから、再度起動してください</strong>。</li>
-                <li className="leading-relaxed">画面左側のフォルダ一覧に、「新しいメールBOX」が追加されたことを確認します。</li>
-              </ol>
-            </div>
-
-            <div id="guide-3" className="bg-white rounded-lg p-5 border border-slate-200 shadow-sm scroll-mt-6">
-              <div className="flex items-center gap-2 font-bold text-slate-800 mb-3"><Settings className="w-5 h-5 text-slate-600" /><h3 className="text-base">手順3. 古いデータファイルの名称変更</h3></div>
-              <ol className="list-decimal list-outside space-y-3 ml-5">
-                <li className="leading-relaxed">画面左上の <strong>「ファイル」</strong> ＞ <strong>「アカウント設定」</strong> ＞ <strong>「アカウント設定(A)...」</strong> をクリックします。</li>
-                <li className="leading-relaxed"><strong>「データファイル」</strong> タブを開きます。</li>
-                <li className="leading-relaxed">古いメールデータ（チェックマークが付いていない方）を選択して「設定」をクリックします。</li>
-                <li className="leading-relaxed">表示された画面の <strong>「名前」</strong> 欄を、「過去メール（参照用）」に書き換え、「適用」＞「OK」をクリックします。</li>
-              </ol>
-            </div>
-
-            <div id="guide-4" className="bg-white rounded-lg p-5 border border-slate-200 shadow-sm scroll-mt-6">
-              <div className="flex items-center gap-2 font-bold text-slate-800 mb-3"><ArrowDown className="w-5 h-5 text-slate-600" /><h3 className="text-base">手順4. フォルダの並び替え</h3></div>
-              <ol className="list-decimal list-outside space-y-3 ml-5">
-                <li className="leading-relaxed">画面左側のフォルダ一覧で、名称変更した <strong>「過去メール（参照用）」</strong> をクリックしたまま（長押し）にします。</li>
-                <li className="leading-relaxed">そのままマウスを下に動かし（ドラッグ）、一番下で離して（ドロップ）配置します。</li>
-              </ol>
-            </div>
-
-            <div id="guide-5" className="bg-white rounded-lg p-5 border border-amber-200 shadow-sm relative overflow-hidden scroll-mt-6">
-              <div className="absolute top-0 left-0 w-1 h-full bg-amber-400"></div>
-              <div className="flex items-center gap-2 font-bold text-slate-800 mb-3"><MoveRight className="w-5 h-5 text-amber-600" /><h3 className="text-base">手順5. 過去メールの移行（ドラッグ＆ドロップ）</h3></div>
-              <div className="bg-amber-50 text-amber-800 p-3 rounded mb-4 text-xs sm:text-sm font-medium flex items-start gap-2">
-                <AlertTriangle className="w-5 h-5 flex-shrink-0" />
-                <p>【重要】 クラウドへのデータ転送が発生するため、大量のメールを一度に移動させるとOutlookがフリーズしたり、同期エラーになる可能性があります。必ず「年毎」などに小分けにして作業してください。</p>
-              </div>
-              <ol className="list-decimal list-outside space-y-3 ml-5">
-                <li className="leading-relaxed">左側のフォルダ一覧から、<strong>「過去メール（参照用）」</strong> を選択し、移行したいメールを選択します。</li>
-                <li className="leading-relaxed">選択したメールを、<strong>「新しいメールBOX」</strong> の目的のフォルダ（受信トレイなど）へ <strong>ドラッグ＆ドロップ</strong> します。</li>
-              </ol>
-            </div>
-
-            <div id="guide-6" className="bg-white rounded-lg p-5 border border-slate-200 shadow-sm scroll-mt-6">
-              <div className="flex items-center gap-2 font-bold text-slate-800 mb-3"><Smartphone className="w-5 h-5 text-slate-600" /><h3 className="text-base">手順6. 社用スマートフォン（iPhone）での設定手順</h3></div>
-              <ol className="list-decimal list-outside space-y-3 ml-5">
-                <li className="leading-relaxed">App Storeから <strong>「Microsoft Outlook」</strong> アプリをインストールします。</li>
-                <li>アプリを開き、ご自身のメールアドレスを入力してサインインを行います。</li>
-              </ol>
-            </div>
-          </div>
-        </div>
-
-        {/* 移行後のFAQセクション */}
-        <div id="faq-section" className="mt-12 space-y-6 scroll-mt-6">
-          <h2 className="text-xl font-bold text-slate-800 mb-4 border-b pb-2">移行後のよくある質問・ポイント</h2>
-          <div className="space-y-4">
-            <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-sm">
-              <div className="flex items-center gap-2 font-bold text-slate-800 mb-3"><ShieldAlert className="w-5 h-5 text-indigo-600" /><h3 className="text-base">Q. メールが届かない時は？（迷惑メール判定について）</h3></div>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                新メールサーバーへ移行すると、セキュリティ機能（迷惑メールフィルタ）がより強力になります。これまで届いていた重要なメールが「迷惑メール」と判定されるケースがあります。<br/>
-                もし「届くはずのメールが見当たらない」という場合は、まず <strong>「迷惑メールフォルダ」</strong> を必ず確認するようにしてください。
-              </p>
-            </div>
-            
-            <div className="bg-white rounded-lg p-5 border border-slate-200 shadow-sm">
-              <div className="flex items-center gap-2 font-bold text-slate-800 mb-3"><HelpCircle className="w-5 h-5 text-indigo-600" /><h3 className="text-base">Q. 共有メールボックスからメールを送る方法は？</h3></div>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                共有メールボックスのアドレスを使ってメールを送る方法は以下の通りです。<br/>
-                1. 「新しいメール」で作成画面を開きます。<br/>
-                2. 画面上部の「差出人」項目を確認します。<br/>
-                <br/>
-                <strong>▼差出人が表示されている場合</strong><br/>
-                差出人項目の▼ボタンをクリックし、一覧から共有メールボックスのアドレスを選択して送信します。<br/>
-                <br/>
-                <strong>▼差出人が表示されていない場合</strong><br/>
-                作成画面上部の「オプション」タブをクリックし、「差出人」ボタンを押すと項目が表示されます。その後、上記と同じ手順でアドレスを選択してください。
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-6 bg-slate-50 border border-slate-200 rounded-lg p-5 text-center shadow-sm">
-            <p className="text-sm text-slate-700 font-medium">
-              その他のトラブルやご不明な点があれば、情報システム担当を通じてお問い合わせください。
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-12 text-center">
-          <button onClick={clearProgress} className="text-sm text-slate-400 hover:text-slate-600 transition-colors">進捗データをリセットする</button>
-        </div>
-      </main>
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>新メールへの移行ガイド</title>
+  <!-- デザイン用のTailwindCSSのみ読み込み -->
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans pb-12">
+  <!-- ヘッダー -->
+  <header class="bg-blue-700 text-white p-6 shadow-md">
+    <div class="max-w-3xl mx-auto flex items-center gap-3">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-8 h-8"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+      <div>
+        <h1 class="text-2xl font-bold">新メールへの移行ガイド</h1>
+        <p class="text-blue-100 text-sm mt-1">新メールサーバーへの移行に伴うOutlook設定変更手順</p>
+      </div>
     </div>
-  );
-}
+  </header>
+
+  <main class="max-w-3xl mx-auto p-4 mt-6">
+    <!-- 解説パネル -->
+    <div class="bg-blue-50 rounded-xl shadow-sm border border-blue-100 p-6 mb-6">
+      <div class="flex items-start gap-4">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-6 h-6 text-blue-600 flex-shrink-0 mt-1"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+        <div class="text-sm text-slate-700 leading-relaxed space-y-4">
+          <div>
+            <p class="font-bold text-blue-900 text-base mb-1">【背景】メールサーバーが新しくなります</p>
+            <p>セキュリティ強化と利便性向上のため、当社のメールサーバーを現在のシステムから <strong>「Microsoft 365 (Exchange Online)」へ移行</strong> します。メールサーバーは新しくなりますが、<strong>メールアドレス自体はそのまま</strong> です。</p>
+          </div>
+          <div class="bg-white/60 p-4 rounded-lg border border-blue-100">
+            <p class="font-bold text-blue-900 text-base mb-1">今回の移行作業のポイント</p>
+            <ul class="list-disc list-outside ml-4 space-y-1.5">
+              <li>今までお使いの <strong>Outlookアプリはそのまま継続して利用</strong> します。</li>
+              <li>同じメールアドレスで新しい環境を追加するため、<strong>先に「古いPOPメールアカウント設定」を削除</strong>します（過去のメールデータは残ります）。</li>
+              <li>その後、Outlookにご自身のM365のアカウントを追加設定します。</li>
+              <li>すると、Outlookの画面左側に <strong>「新しいメールBOX」と「今までのメールBOX（残ったデータ）」が2つ並んで表示される</strong> 状態になります。</li>
+            </ul>
+            <div class="mt-3 text-xs text-slate-500 bg-white p-2 rounded border border-slate-100">
+              <span class="font-semibold">【イメージ】</span><br/>
+              ▼ taro.yamada@example.com （<span class="text-blue-800 font-bold">新しいメールBOX</span>・今後の送受信用）<br/>
+              ▼ taro.yamada@example.com （<span class="text-slate-700 font-bold">今までのメールBOX</span>・過去メール用）
+            </div>
+          </div>
+          <p class="text-blue-800 font-medium">手順に沿って設定を行い、「今までのメールBOX」から「新しいメールBOX」へ、徐々に環境を移行していきましょう！</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 進捗バー -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-8">
+      <div class="flex justify-between items-end mb-2">
+        <span class="text-sm font-semibold text-slate-500 uppercase tracking-wider">進捗状況</span>
+        <span id="progress-percent" class="text-2xl font-bold text-blue-600">0%</span>
+      </div>
+      <div class="w-full bg-slate-100 rounded-full h-3 mb-2 overflow-hidden">
+        <div id="progress-bar" class="h-3 bg-blue-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+      </div>
+      <p id="progress-count" class="text-sm text-slate-500 text-right">0 / 0 タスク完了</p>
+    </div>
+
+    <!-- タスクリストが描画される場所 -->
+    <div id="task-container" class="space-y-8"></div>
+
+    <!-- 作業完了後の案内 -->
+    <div class="bg-indigo-50 border border-indigo-100 p-6 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-4 mt-8">
+      <div class="flex items-start gap-3">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-10 h-10 text-indigo-600 flex-shrink-0"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+        <div>
+          <h3 class="font-bold text-indigo-900 text-lg">作業が完了したら</h3>
+          <p class="text-sm text-indigo-700 leading-relaxed">移行作業がすべて終了したら、トラブルを防ぐために「移行後のよくある質問・ポイント」を必ず一度ご確認ください。</p>
+        </div>
+      </div>
+      <a href="#faq-section" class="whitespace-nowrap bg-indigo-600 text-white px-6 py-3 rounded-lg font-bold hover:bg-indigo-700 transition-colors shadow-sm" onclick="event.preventDefault(); document.getElementById('faq-section').scrollIntoView({ behavior: 'smooth' });">FAQを確認する</a>
+    </div>
+
+    <!-- 手順ガイドセクション -->
+    <div class="mt-12 space-y-6">
+      <h2 class="text-xl font-bold text-slate-800 mb-4 border-b pb-2">操作手順ガイド</h2>
+      <div class="space-y-6">
+        
+        <div id="guide-1" class="bg-white rounded-lg p-5 border border-slate-200 shadow-sm scroll-mt-6">
+          <div class="flex items-center gap-2 font-bold text-slate-800 mb-3">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 text-slate-600"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+            <h3 class="text-base">手順1. 古いPOPアカウント設定の削除</h3>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 text-slate-700 p-3 rounded mb-4 text-xs sm:text-sm">
+            <p class="font-bold text-slate-800 mb-1">【この作業が必要な理由と注意点】</p>
+            <p>同じメールアドレスで新しいアカウント（M365）を追加しようとするとエラーになるため、先に古い設定を削除します。<br/>
+            <span class="font-bold text-red-600">※重要：この操作は「アカウント設定」を削除するだけであり、今まで受信したメールのデータファイルは消えませんのでご安心ください。</span></p>
+          </div>
+          <ol class="list-decimal list-outside space-y-3 ml-5">
+            <li class="leading-relaxed">画面左上の <strong>「ファイル」</strong> ＞ <strong>「アカウント設定」</strong> ＞ <strong>「アカウント設定(A)...」</strong> をクリックします。</li>
+            <li class="leading-relaxed">「メール」タブで、古い方（種類がPOP/SMTPと記載されている方）のアカウントを選択し、「削除」をクリックします。</li>
+            <li class="leading-relaxed">警告が出た場合は「はい」を選択して削除を完了させます。</li>
+          </ol>
+        </div>
+
+        <div id="guide-2" class="bg-white rounded-lg p-5 border border-slate-200 shadow-sm scroll-mt-6">
+          <div class="flex items-center gap-2 font-bold text-slate-800 mb-3">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 text-blue-600"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+            <h3 class="text-base">手順2. アカウントの追加</h3>
+          </div>
+          <ol class="list-decimal list-outside space-y-3 ml-5">
+            <li class="leading-relaxed">Outlook画面左上の <strong>「ファイル」</strong> をクリックし、<strong>「アカウントの追加」</strong> を選択します。</li>
+            <li class="leading-relaxed">「アカウントを検索しています」と表示された後、自動的にご自身のメールアドレスが提案された場合は、そのまま <strong>「接続」</strong> をクリックします。<br/>
+            <span class="text-slate-600 bg-slate-100 px-2 py-1 rounded text-sm mt-1 inline-block">※自動的に提案されない場合は、ご自身のメールアドレスを手動で正確に入力してから「接続」をクリックしてください。</span></li>
+            <li class="leading-relaxed">パスワード入力画面が表示された場合は入力し、サインインを完了させます。</li>
+            <li class="leading-relaxed">設定完了後、<strong>必ず一度Outlookを閉じてから、再度起動してください</strong>。</li>
+            <li class="leading-relaxed">画面左側のフォルダ一覧に、「新しいメールBOX」が追加されたことを確認します。</li>
+          </ol>
+        </div>
+
+        <div id="guide-3" class="bg-white rounded-lg p-5 border border-slate-200 shadow-sm scroll-mt-6">
+          <div class="flex items-center gap-2 font-bold text-slate-800 mb-3">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 text-slate-600"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+            <h3 class="text-base">手順3. 古いデータファイルの名称変更</h3>
+          </div>
+          <ol class="list-decimal list-outside space-y-3 ml-5">
+            <li class="leading-relaxed">画面左上の <strong>「ファイル」</strong> ＞ <strong>「アカウント設定」</strong> ＞ <strong>「アカウント設定(A)...」</strong> をクリックします。</li>
+            <li class="leading-relaxed"><strong>「データファイル」</strong> タブを開きます。</li>
+            <li class="leading-relaxed">古いメールデータ（チェックマークが付いていない方）を選択して「設定」をクリックします。</li>
+            <li class="leading-relaxed">表示された画面の <strong>「名前」</strong> 欄を、「過去メール（参照用）」に書き換え、「適用」＞「OK」をクリックします。</li>
+          </ol>
+        </div>
+
+        <div id="guide-4" class="bg-white rounded-lg p-5 border border-slate-200 shadow-sm scroll-mt-6">
+          <div class="flex items-center gap-2 font-bold text-slate-800 mb-3">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 text-slate-600"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+            <h3 class="text-base">手順4. フォルダの並び替え</h3>
+          </div>
+          <ol class="list-decimal list-outside space-y-3 ml-5">
+            <li class="leading-relaxed">画面左側のフォルダ一覧で、名称変更した <strong>「過去メール（参照用）」</strong> をクリックしたまま（長押し）にします。</li>
+            <li class="leading-relaxed">そのままマウスを下に動かし（ドラッグ）、一番下で離して（ドロップ）配置します。</li>
+          </ol>
+        </div>
+
+        <div id="guide-5" class="bg-white rounded-lg p-5 border border-amber-200 shadow-sm relative overflow-hidden scroll-mt-6">
+          <div class="absolute top-0 left-0 w-1 h-full bg-amber-400"></div>
+          <div class="flex items-center gap-2 font-bold text-slate-800 mb-3">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 text-amber-600"><path d="M18 8L22 12L18 16"/><path d="M2 12H22"/></svg>
+            <h3 class="text-base">手順5. 過去メールの移行（ドラッグ＆ドロップ）</h3>
+          </div>
+          <div class="bg-amber-50 text-amber-800 p-3 rounded mb-4 text-xs sm:text-sm font-medium flex items-start gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 flex-shrink-0"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+            <p>【重要】 クラウドへのデータ転送が発生するため、大量のメールを一度に移動させるとOutlookがフリーズしたり、同期エラーになる可能性があります。必ず「年毎」などに小分けにして作業してください。</p>
+          </div>
+          <ol class="list-decimal list-outside space-y-3 ml-5">
+            <li class="leading-relaxed">左側のフォルダ一覧から、<strong>「過去メール（参照用）」</strong> を選択し、移行したいメールを選択します。</li>
+            <li class="leading-relaxed">選択したメールを、<strong>「新しいメールBOX」</strong> の目的のフォルダ（受信トレイなど）へ <strong>ドラッグ＆ドロップ</strong> します。</li>
+          </ol>
+        </div>
+
+        <div id="guide-6" class="bg-white rounded-lg p-5 border border-slate-200 shadow-sm scroll-mt-6">
+          <div class="flex items-center gap-2 font-bold text-slate-800 mb-3">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 text-slate-600"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>
+            <h3 class="text-base">手順6. 社用スマートフォン（iPhone）での設定手順</h3>
+          </div>
+          <ol class="list-decimal list-outside space-y-3 ml-5">
+            <li class="leading-relaxed">App Storeから <strong>「Microsoft Outlook」</strong> アプリをインストールします。</li>
+            <li>アプリを開き、ご自身のメールアドレスを入力してサインインを行います。</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+
+    <!-- FAQセクション -->
+    <div id="faq-section" class="mt-12 space-y-6 scroll-mt-6">
+      <h2 class="text-xl font-bold text-slate-800 mb-4 border-b pb-2">移行後のよくある質問・ポイント</h2>
+      <div class="space-y-4">
+        
+        <div class="bg-white rounded-lg p-5 border border-slate-200 shadow-sm">
+          <div class="flex items-center gap-2 font-bold text-slate-800 mb-3">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 text-indigo-600"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2-1 4-2 7-2 2.94 0 4.96.9 7 2a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+            <h3 class="text-base">Q. メールが届かない時は？（迷惑メール判定について）</h3>
+          </div>
+          <p class="text-sm text-slate-600 leading-relaxed">
+            新メールサーバーへ移行すると、セキュリティ機能（迷惑メールフィルタ）がより強力になります。これまで届いていた重要なメールが「迷惑メール」と判定されるケースがあります。<br/>
+            もし「届くはずのメールが見当たらない」という場合は、まず <strong>「迷惑メールフォルダ」</strong> を必ず確認するようにしてください。
+          </p>
+        </div>
+        
+        <div class="bg-white rounded-lg p-5 border border-slate-200 shadow-sm">
+          <div class="flex items-center gap-2 font-bold text-slate-800 mb-3">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 text-indigo-600"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+            <h3 class="text-base">Q. 共有メールボックスからメールを送る方法は？</h3>
+          </div>
+          <p class="text-sm text-slate-600 leading-relaxed">
+            共有メールボックスのアドレスを使ってメールを送る方法は以下の通りです。<br/>
+            1. 「新しいメール」で作成画面を開きます。<br/>
+            2. 画面上部の「差出人」項目を確認します。<br/>
+            <br/>
+            <strong>▼差出人が表示されている場合</strong><br/>
+            差出人項目の▼ボタンをクリックし、一覧から共有メールボックスのアドレスを選択して送信します。<br/>
+            <br/>
+            <strong>▼差出人が表示されていない場合</strong><br/>
+            作成画面上部の「オプション」タブをクリックし、「差出人」ボタンを押すと項目が表示されます。その後、上記と同じ手順でアドレスを選択してください。
+          </p>
+        </div>
+
+      </div>
+
+      <div class="mt-6 bg-slate-50 border border-slate-200 rounded-lg p-5 text-center shadow-sm">
+        <p class="text-sm text-slate-700 font-medium">
+          その他のトラブルやご不明な点があれば、情報システム担当を通じてお問い合わせください。
+        </p>
+      </div>
+    </div>
+
+    <div class="mt-12 text-center">
+      <button onclick="clearProgress()" class="text-sm text-slate-400 hover:text-slate-600 transition-colors">進捗データをリセットする</button>
+    </div>
+  </main>
+
+  <!-- 処理スクリプト（Vanilla JS） -->
+  <script>
+    const phases = [
+      { id: 1, title: '【フェーズ1】旧設定の削除と新アカウント追加', description: '同じアドレスを登録するため、先に古い設定を削除してから新しいアカウントを追加します。' },
+      { id: 2, title: '【フェーズ2】新環境での送受信確認', description: '切替直後に行う、送受信の確認作業です。' },
+      { id: 3, title: '【フェーズ3】過去メール環境の整理と移行', description: '残った古いデータファイルの名称変更と、必要な過去メールの移動を行います。' },
+      { id: 4, title: '【フェーズ4】スマートフォン設定（任意）', description: '社用スマホでの利用を希望する方向けの設定です。' },
+    ];
+
+    const initialTasks = [
+      { id: 't1_1', phase: 1, text: 'メールアドレスの競合を防ぐため、先に「古いPOPメールアカウント設定」を削除する（※データは消えませんのでご安心ください）', guideLink: { id: 'guide-1', text: '手順1. 古いPOPアカウント設定の削除 を参照' } },
+      { id: 't1_2', phase: 1, text: '現在利用しているOutlookに、ご自身のM365のアカウントを追加する', guideLink: { id: 'guide-2', text: '手順2. アカウントの追加 を参照' } },
+      { id: 't1_3', phase: 1, text: 'Outlook画面左側に「新しいメールBOX」と「今までのメールBOX（残ったデータ）」の2つが並んで表示されることを確認する' },
+      { id: 't1_4', phase: 1, text: '（該当者のみ）自身の「新しいメールBOX」の下に、利用権限のある「共有メールボックス」が自動的に表示されることを確認する' },
+      { id: 't2_1', phase: 2, text: '新規メールの作成や返信は、必ず「新しいメールBOX」のアカウントを選択して行う' },
+      { id: 't2_2', phase: 2, text: '自分のメールアドレス宛にテストメールを送り、「新しいメールBOX」で正しく受信できるかチェックする' },
+      { id: 't3_1', phase: 3, text: '「今までのメールBOX」の名称を「過去メール（参照用）」に変更する', guideLink: { id: 'guide-3', text: '手順3. 古いデータファイルの名称変更 を参照' } },
+      { id: 't3_2', phase: 3, text: '「過去メール（参照用）」のメールBOXをドラッグして、左側のフォルダ一覧の一番下に移動させる', guideLink: { id: 'guide-4', text: '手順4. フォルダの並び替え を参照' } },
+      { id: 't3_3', phase: 3, text: '「過去メール（参照用）」から「新しいメールBOX」へ、最新のメールや必要な過去メールをドラッグ＆ドロップで移動（またはコピー）する', guideLink: { id: 'guide-5', text: '手順5. 過去メールの移行（ドラッグ＆ドロップ） を参照' } },
+      { id: 't4_1', phase: 4, text: '（任意）社用スマートフォン（iPhone）でメールを利用したい方は、Outlookアプリをインストールして設定する', guideLink: { id: 'guide-6', text: '手順6. 社用スマートフォン（iPhone）での設定手順 を参照' } },
+    ];
+
+    let completedTasks = JSON.parse(localStorage.getItem('migrationTasksV7') || '[]');
+
+    const iconCheckCircle = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-6 h-6 text-green-500"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`;
+    const iconCircle = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-6 h-6 text-slate-300"><circle cx="12" cy="12" r="10"/></svg>`;
+
+    function renderHighlightedText(text) {
+      let result = text;
+      result = result.replace(/今までのメールBOX/g, '<span class="inline-flex items-center font-bold text-slate-700 bg-slate-200 px-1.5 py-0.5 rounded-md border border-slate-300 mx-1 shadow-sm align-middle">今までのメールBOX <span class="text-xs font-normal ml-1">(残ったデータ)</span></span>');
+      result = result.replace(/過去メール（参照用）/g, '<span class="inline-flex items-center font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-md border border-amber-300 mx-1 shadow-sm align-middle">過去メール（参照用）</span>');
+      result = result.replace(/新しいメールBOX/g, '<span class="inline-flex items-center font-bold text-blue-800 bg-blue-100 px-1.5 py-0.5 rounded-md border border-blue-300 mx-1 shadow-sm align-middle">新しいメールBOX <span class="text-xs font-normal ml-1">(M365)</span></span>');
+      result = result.replace(/古いPOPメールアカウント設定/g, '<span class="inline-flex items-center font-bold text-red-800 bg-red-100 px-1.5 py-0.5 rounded-md border border-red-300 mx-1 shadow-sm align-middle">古いPOPメールアカウント設定</span>');
+      return result;
+    }
+
+    function toggleTask(taskId) {
+      if (completedTasks.includes(taskId)) {
+        completedTasks = completedTasks.filter(id => id !== taskId);
+      } else {
+        completedTasks.push(taskId);
+      }
+      localStorage.setItem('migrationTasksV7', JSON.stringify(completedTasks));
+      renderTasks();
+    }
+
+    function clearProgress() {
+      if (window.confirm('進捗をリセットしますか？')) {
+        completedTasks = [];
+        localStorage.setItem('migrationTasksV7', JSON.stringify(completedTasks));
+        renderTasks();
+      }
+    }
+
+    function renderTasks() {
+      const container = document.getElementById('task-container');
+      container.innerHTML = '';
+
+      phases.forEach(phase => {
+        const phaseTasks = initialTasks.filter(t => t.phase === phase.id);
+        if (phaseTasks.length === 0) return;
+
+        let sectionHtml = `
+          <section class="relative">
+            <h2 class="text-xl font-bold text-slate-800 mb-4">${phase.title}</h2>
+            <p class="text-sm text-slate-500 mb-4 pl-1">${phase.description}</p>
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        `;
+
+        phaseTasks.forEach(task => {
+          const isCompleted = completedTasks.includes(task.id);
+          const bgClass = isCompleted ? 'bg-slate-50' : 'hover:bg-slate-50';
+          const textClass = isCompleted ? 'text-slate-400 line-through' : 'text-slate-700';
+          const icon = isCompleted ? iconCheckCircle : iconCircle;
+          
+          let guideLinkHtml = '';
+          if (task.guideLink) {
+            guideLinkHtml = `<a href="#${task.guideLink.id}" class="inline-flex items-center gap-1 mt-2 text-sm text-blue-600 hover:text-blue-800 hover:underline font-medium" onclick="event.stopPropagation(); document.getElementById('${task.guideLink.id}').scrollIntoView({ behavior: 'smooth' });">${task.guideLink.text}</a>`;
+          }
+
+          sectionHtml += `
+            <div onclick="toggleTask('${task.id}')" class="flex items-start gap-4 p-4 cursor-pointer transition-colors border-b border-slate-100 last:border-0 ${bgClass}">
+              <button class="mt-0.5 flex-shrink-0 focus:outline-none">
+                ${icon}
+              </button>
+              <div class="flex-1">
+                <div class="text-base leading-relaxed ${textClass}">${renderHighlightedText(task.text)}</div>
+                ${guideLinkHtml}
+              </div>
+            </div>
+          `;
+        });
+
+        sectionHtml += `</div></section>`;
+        container.innerHTML += sectionHtml;
+      });
+
+      const totalCount = initialTasks.length;
+      const compCount = completedTasks.length;
+      const progressPercent = totalCount === 0 ? 0 : Math.round((compCount / totalCount) * 100);
+
+      document.getElementById('progress-percent').innerText = `${progressPercent}%`;
+      document.getElementById('progress-bar').style.width = `${progressPercent}%`;
+      document.getElementById('progress-count').innerText = `${compCount} / ${totalCount} タスク完了`;
+    }
+
+    // 画面読み込み時に描画を開始
+    window.addEventListener('DOMContentLoaded', renderTasks);
+  </script>
+</body>
+</html>
